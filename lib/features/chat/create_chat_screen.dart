@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:communex/core/providers/auth_provider.dart';
+import 'package:communex/core/widgets/glass_container.dart';
+import 'package:communex/core/widgets/glass_press_scale.dart';
+import 'package:communex/core/widgets/liquid_background.dart';
 
 class CreateChatScreen extends ConsumerStatefulWidget {
   const CreateChatScreen({super.key});
@@ -70,31 +73,44 @@ class _CreateChatScreenState extends ConsumerState<CreateChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('New Chat'),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            TextField(
-              controller: _textController,
-              decoration: const InputDecoration(
-                labelText: 'Enter User Email',
-                hintText: 'Enter the email of the user you want to chat with',
-                prefixIcon: Icon(Icons.person_search),
+      body: LiquidBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: GlassContainer(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: _textController,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Recipient Email',
+                      hintText: 'name@example.com',
+                      prefixIcon: Icon(Icons.person_search_rounded),
+                    ),
+                    keyboardType: TextInputType.emailAddress,
+                    onSubmitted: (_) => _createChat(),
+                  ),
+                  const SizedBox(height: 20.0),
+                  GlassPressScale(
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _createChat,
+                        child: const Text('Start Conversation'),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              keyboardType: TextInputType.emailAddress,
             ),
-            const SizedBox(height: 24.0),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _createChat,
-                child: const Text('Start Chat'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

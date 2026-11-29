@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
+
+import 'package:communex/core/services/media_upload_service.dart';
 
 class ChatService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
+  final MediaUploadService _mediaUpload = MediaUploadService();
 
   CollectionReference<Map<String, dynamic>> _messagesRef(String conversationId) {
     return _firestore
@@ -46,7 +44,7 @@ class ChatService {
     }, SetOptions(merge: true));
   }
 
-  /// Upload an image and send an image message
+  /// Upload an image to Cloudinary and send an image message
   Future<void> sendImageMessage({
     required String conversationId,
     required String senderId,
@@ -54,19 +52,10 @@ class ChatService {
     required String otherUserEmail,
     required XFile imageFile,
   }) async {
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final ref = _storage
-        .ref()
-        .child('chat_images/$conversationId/$timestamp.jpg');
-
-    if (kIsWeb) {
-      final bytes = await imageFile.readAsBytes();
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-    } else {
-      await ref.putFile(File(imageFile.path));
-    }
-
-    final downloadUrl = await ref.getDownloadURL();
+    final downloadUrl = await _mediaUpload.uploadImage(
+      imageFile: imageFile,
+      folder: 'communex/chats/$conversationId',
+    );
 
     await _messagesRef(conversationId).add({
       'senderId': senderId,

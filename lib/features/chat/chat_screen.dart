@@ -7,6 +7,9 @@ import 'package:communex/core/models/message_model.dart';
 import 'package:communex/core/providers/auth_provider.dart';
 import 'package:communex/core/providers/chat_provider.dart';
 import 'package:communex/core/providers/user_provider.dart';
+import 'package:communex/core/widgets/empty_state.dart';
+import 'package:communex/core/widgets/glass_container.dart';
+import 'package:communex/core/widgets/liquid_background.dart';
 import 'package:communex/core/widgets/user_avatar.dart';
 import 'package:communex/features/chat/widgets/message_bubble.dart';
 import 'package:communex/features/chat/widgets/message_input.dart';
@@ -82,184 +85,211 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     }
 
+    final topPadding = MediaQuery.of(context).padding.top + 82;
+
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: false,
-        title: Row(
+      body: LiquidBackground(
+        child: Stack(
           children: [
-            UserAvatar(
-              displayName: otherName,
-              photoUrl: otherUser?.photoUrl,
-              radius: 18,
-              isOnline: otherUser?.isOnline ?? false,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    otherName,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+            Column(
+              children: [
+                Expanded(
+                  child: StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('conversations')
+                        .doc(widget.conversationID)
+                        .collection('messages')
+                        .orderBy('timestamp', descending: true)
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData) {
+                        return const Center(
+                            child: CircularProgressIndicator());
+                      }
+
+                      final docs = snapshot.data!.docs;
+
+                      if (docs.isNotEmpty) {
+                        chatService.markMessagesAsRead(
+                          conversationId: widget.conversationID,
+                          currentUserEmail: widget.currentUserEmail,
+                          docs: docs,
+                        );
+                        _maybeGenerateSmartReplies(
+                          MessageModel.fromFirestore(docs.first),
+                        );
+                      }
+
+                      if (docs.isEmpty) {
+                        return Padding(
+                          padding: EdgeInsets.only(top: topPadding),
+                          child: EmptyState(
+                            icon: Icons.waving_hand_rounded,
+                            title: 'Say hello to $otherName',
+                            subtitle:
+                                'Send a message or photo to start the conversation.',
+                          ),
+                        );
+                      }
+
+                      return ListView.builder(
+                        reverse: true,
+                        itemCount: docs.length,
+                        padding: EdgeInsets.only(
+                          top: topPadding,
+                          bottom: 12,
+                        ),
+                        itemBuilder: (context, index) {
+                          final message =
+                              MessageModel.fromFirestore(docs[index]);
+                          final isMe =
+                              message.senderEmail == widget.currentUserEmail;
+
+                          return MessageBubble(
+                            message: message,
+                            isMe: isMe,
+                            currentUserId: effectiveUserId,
+                            onReact: (emoji) {
+                              chatService.toggleReaction(
+                                conversationId: widget.conversationID,
+                                messageId: message.id,
+                                userId: effectiveUserId,
+                                emoji: emoji,
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
                   ),
-                  if (presenceText != null)
-                    Text(
-                      presenceText,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: otherUser?.isOnline == true
-                            ? Colors.green
-                            : Colors.grey[500],
+                ),
+                StreamBuilder<DocumentSnapshot>(
+                  stream: FirebaseFirestore.instance
+                      .collection('conversations')
+                      .doc(widget.conversationID)
+                      .collection('typing')
+                      .doc(widget.otherUserEmail)
+                      .snapshots(),
+                  builder: (context, snapshot) {
+                    final data =
+                        snapshot.data?.data() as Map<String, dynamic>?;
+                    final isTyping = data?['isTyping'] == true;
+                    if (!isTyping) return const SizedBox.shrink();
+                    return TypingIndicator(userName: otherName);
+                  },
+                ),
+                if (smartRepliesEnabled && _smartReplies.isNotEmpty)
+                  SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      itemCount: _smartReplies.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final reply = _smartReplies[index];
+                        return ActionChip(
+                          avatar: const Icon(Icons.auto_awesome, size: 15),
+                          label: Text(reply),
+                          onPressed: () {
+                            setState(() => _smartReplies = const []);
+                            chatService.sendTextMessage(
+                              conversationId: widget.conversationID,
+                              senderId: effectiveUserId,
+                              senderEmail: widget.currentUserEmail,
+                              otherUserEmail: widget.otherUserEmail,
+                              content: reply,
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                MessageInput(
+                  onSendText: (text) => chatService.sendTextMessage(
+                    conversationId: widget.conversationID,
+                    senderId: effectiveUserId,
+                    senderEmail: widget.currentUserEmail,
+                    otherUserEmail: widget.otherUserEmail,
+                    content: text,
+                  ),
+                  onSendImage: (imageFile) => chatService.sendImageMessage(
+                    conversationId: widget.conversationID,
+                    senderId: effectiveUserId,
+                    senderEmail: widget.currentUserEmail,
+                    otherUserEmail: widget.otherUserEmail,
+                    imageFile: imageFile,
+                  ),
+                  onTypingChanged: (isTyping) => chatService.setTypingStatus(
+                    conversationId: widget.conversationID,
+                    userEmail: widget.currentUserEmail,
+                    isTyping: isTyping,
+                  ),
+                ),
+              ],
+            ),
+            // Floating frosted glass header
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 12,
+              right: 12,
+              child: GlassContainer(
+                borderRadius: 24,
+                blur: 24,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          size: 18),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    Hero(
+                      tag: 'avatar_${widget.otherUserEmail}',
+                      child: UserAvatar(
+                        displayName: otherName,
+                        photoUrl: otherUser?.photoUrl,
+                        radius: 18,
+                        isOnline: otherUser?.isOnline ?? false,
                       ),
                     ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            otherName,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (presenceText != null)
+                            Text(
+                              presenceText,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: otherUser?.isOnline == true
+                                    ? Colors.greenAccent
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.55),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
         ),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('conversations')
-                  .doc(widget.conversationID)
-                  .collection('messages')
-                  .orderBy('timestamp', descending: true)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                final docs = snapshot.data!.docs;
-
-                // Mark incoming messages as read & generate smart replies
-                if (docs.isNotEmpty) {
-                  chatService.markMessagesAsRead(
-                    conversationId: widget.conversationID,
-                    currentUserEmail: widget.currentUserEmail,
-                    docs: docs,
-                  );
-                  _maybeGenerateSmartReplies(
-                    MessageModel.fromFirestore(docs.first),
-                  );
-                }
-
-                if (docs.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.waving_hand,
-                            size: 48, color: Colors.grey[400]),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Say hello to $otherName!',
-                          style: TextStyle(color: Colors.grey[500]),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                return ListView.builder(
-                  reverse: true,
-                  itemCount: docs.length,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemBuilder: (context, index) {
-                    final message = MessageModel.fromFirestore(docs[index]);
-                    final isMe = message.senderEmail == widget.currentUserEmail;
-
-                    return MessageBubble(
-                      message: message,
-                      isMe: isMe,
-                      currentUserId: effectiveUserId,
-                      onReact: (emoji) {
-                        chatService.toggleReaction(
-                          conversationId: widget.conversationID,
-                          messageId: message.id,
-                          userId: effectiveUserId,
-                          emoji: emoji,
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          // Typing indicator for the other user
-          StreamBuilder<DocumentSnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('conversations')
-                .doc(widget.conversationID)
-                .collection('typing')
-                .doc(widget.otherUserEmail)
-                .snapshots(),
-            builder: (context, snapshot) {
-              final data = snapshot.data?.data() as Map<String, dynamic>?;
-              final isTyping = data?['isTyping'] == true;
-              if (!isTyping) return const SizedBox.shrink();
-              return TypingIndicator(userName: otherName);
-            },
-          ),
-          // AI Smart Reply chips
-          if (smartRepliesEnabled && _smartReplies.isNotEmpty)
-            SizedBox(
-              height: 44,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: _smartReplies.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final reply = _smartReplies[index];
-                  return ActionChip(
-                    avatar: const Icon(Icons.auto_awesome, size: 16),
-                    label: Text(reply),
-                    onPressed: () {
-                      setState(() => _smartReplies = const []);
-                      chatService.sendTextMessage(
-                        conversationId: widget.conversationID,
-                        senderId: effectiveUserId,
-                        senderEmail: widget.currentUserEmail,
-                        otherUserEmail: widget.otherUserEmail,
-                        content: reply,
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          // Message input
-          MessageInput(
-            onSendText: (text) => chatService.sendTextMessage(
-              conversationId: widget.conversationID,
-              senderId: effectiveUserId,
-              senderEmail: widget.currentUserEmail,
-              otherUserEmail: widget.otherUserEmail,
-              content: text,
-            ),
-            onSendImage: (imageFile) => chatService.sendImageMessage(
-              conversationId: widget.conversationID,
-              senderId: effectiveUserId,
-              senderEmail: widget.currentUserEmail,
-              otherUserEmail: widget.otherUserEmail,
-              imageFile: imageFile,
-            ),
-            onTypingChanged: (isTyping) => chatService.setTypingStatus(
-              conversationId: widget.conversationID,
-              userEmail: widget.currentUserEmail,
-              isTyping: isTyping,
-            ),
-          ),
-        ],
       ),
     );
   }

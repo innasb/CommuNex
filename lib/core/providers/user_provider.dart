@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:communex/core/models/user_model.dart';
 import 'package:communex/core/providers/auth_provider.dart';
 import 'package:communex/core/services/notification_service.dart';
@@ -57,5 +59,28 @@ final userByEmailProvider =
   });
 });
 
-/// Provider to manage theme mode preference
-final themeModeProvider = StateProvider<bool>((ref) => false);
+/// Persisted dark mode state notifier backed by SharedPreferences
+class ThemeModeNotifier extends StateNotifier<bool> {
+  static const String _prefKey = 'is_dark_mode';
+
+  ThemeModeNotifier() : super(true) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.containsKey(_prefKey)) {
+      state = prefs.getBool(_prefKey) ?? true;
+    }
+  }
+
+  Future<void> setDarkMode(bool isDark) async {
+    state = isDark;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKey, isDark);
+  }
+}
+
+final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, bool>((ref) {
+  return ThemeModeNotifier();
+});

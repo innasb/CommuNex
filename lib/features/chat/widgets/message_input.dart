@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'package:communex/core/widgets/glass_container.dart';
+import 'package:communex/core/widgets/glass_press_scale.dart';
+
 class MessageInput extends StatefulWidget {
   final Future<void> Function(String text) onSendText;
   final Future<void> Function(XFile imageFile) onSendImage;
@@ -57,26 +60,34 @@ class _MessageInputState extends State<MessageInput> {
   void _showAttachmentOptions() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: Colors.transparent,
       builder: (context) => SafeArea(
-        child: Wrap(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Photo from Gallery'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.gallery);
-              },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: GlassContainer(
+            borderRadius: 24,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Photo from Gallery'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _pickImage(ImageSource.gallery);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.camera_alt_outlined),
+                  title: const Text('Take a Photo'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _pickImage(ImageSource.camera);
+                  },
+                ),
+              ],
             ),
-            ListTile(
-              leading: const Icon(Icons.camera_alt_outlined),
-              title: const Text('Take a Photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.camera);
-              },
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -114,58 +125,58 @@ class _MessageInputState extends State<MessageInput> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        boxShadow: [
-          BoxShadow(
-            offset: const Offset(0, -1),
-            blurRadius: 4,
-            color: Colors.black.withValues(alpha: 0.05),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
-      child: SafeArea(
-        child: Row(
-          children: [
-            IconButton(
-              icon: _isUploading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.attach_file),
-              onPressed: _isUploading ? null : _showAttachmentOptions,
-            ),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: _handleTextChanged,
-                decoration: InputDecoration(
-                  hintText: 'Type a message...',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24.0),
-                    borderSide: BorderSide.none,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: GlassContainer(
+          borderRadius: 28,
+          blur: 22,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            children: [
+              IconButton(
+                icon: _isUploading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_circle_outline_rounded),
+                onPressed: _isUploading ? null : _showAttachmentOptions,
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: _handleTextChanged,
+                  decoration: const InputDecoration(
+                    hintText: 'Message...',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8.0, vertical: 10.0),
                   ),
-                  filled: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16.0, vertical: 10.0),
+                  onSubmitted: (_) => _send(),
                 ),
-                onSubmitted: (_) => _send(),
               ),
-            ),
-            const SizedBox(width: 8.0),
-            CircleAvatar(
-              backgroundColor: colorScheme.primary,
-              child: IconButton(
-                icon: Icon(Icons.send, color: colorScheme.onPrimary, size: 20),
-                onPressed: _send,
+              const SizedBox(width: 4),
+              GlassPressScale(
+                onTap: _send,
+                child: CircleAvatar(
+                  radius: 20,
+                  backgroundColor: colorScheme.primary,
+                  child: Icon(
+                    Icons.arrow_upward_rounded,
+                    color: colorScheme.onPrimary,
+                    size: 20,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

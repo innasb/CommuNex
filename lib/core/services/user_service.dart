@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
+
+import 'package:communex/core/services/media_upload_service.dart';
 
 class UserService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
+  final MediaUploadService _mediaUpload = MediaUploadService();
 
   /// Update display name and/or status for a user
   Future<void> updateProfile({
@@ -24,21 +22,15 @@ class UserService {
     }
   }
 
-  /// Upload avatar image to Firebase Storage and update Firestore photoUrl
+  /// Upload avatar image to Cloudinary and update Firestore photoUrl
   Future<String> uploadAvatar({
     required String uid,
     required XFile imageFile,
   }) async {
-    final ref = _storage.ref().child('avatars/$uid.jpg');
-
-    if (kIsWeb) {
-      final bytes = await imageFile.readAsBytes();
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-    } else {
-      await ref.putFile(File(imageFile.path));
-    }
-
-    final downloadUrl = await ref.getDownloadURL();
+    final downloadUrl = await _mediaUpload.uploadImage(
+      imageFile: imageFile,
+      folder: 'communex/avatars',
+    );
     await _firestore.collection('users').doc(uid).update({
       'photoUrl': downloadUrl,
     });
