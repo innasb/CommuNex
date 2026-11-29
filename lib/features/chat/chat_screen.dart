@@ -39,6 +39,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   String? _lastSuggestedMessageId;
   List<String> _smartReplies = const [];
 
+  Future<void> _startCall({
+    required String otherName,
+    String? otherPhotoUrl,
+    required CallType type,
+  }) async {
+    final currentUser = ref.read(currentUserProfileProvider).value;
+    final callerName = currentUser?.displayName.isNotEmpty == true
+        ? currentUser!.displayName
+        : widget.currentUserEmail.split('@')[0];
+
+    final call = await ref.read(callServiceProvider).startCall(
+          callerEmail: widget.currentUserEmail,
+          callerName: callerName,
+          receiverEmail: widget.otherUserEmail,
+          receiverName: otherName,
+          type: type,
+        );
+
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CallScreen(
+          callId: call.id,
+          peerName: otherName,
+          peerPhotoUrl: otherPhotoUrl,
+          callType: type,
+        ),
+      ),
+    );
+  }
+
   Future<void> _maybeGenerateSmartReplies(MessageModel latest) async {
     if (!ref.read(smartRepliesEnabledProvider)) return;
     if (latest.senderEmail == widget.currentUserEmail ||

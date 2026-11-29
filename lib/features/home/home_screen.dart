@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:communex/core/models/call_model.dart';
 import 'package:communex/core/providers/auth_provider.dart';
+import 'package:communex/core/providers/call_provider.dart';
 import 'package:communex/core/providers/user_provider.dart';
 import 'package:communex/core/widgets/glass_container.dart';
 import 'package:communex/core/widgets/liquid_background.dart';
-import 'package:communex/features/chat/chat_list_screen.dart';
 import 'package:communex/features/calls/calls_screen.dart';
+import 'package:communex/features/calls/incoming_call_screen.dart';
+import 'package:communex/features/chat/chat_list_screen.dart';
 import 'package:communex/features/profile/profile_screen.dart';
 
 class Home extends ConsumerStatefulWidget {
@@ -85,6 +88,18 @@ class _HomeState extends ConsumerState<Home> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<CallModel?>>(incomingCallProvider, (prev, next) {
+      final prevId = prev?.value?.id;
+      final call = next.value;
+      if (call != null && call.id != prevId && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => IncomingCallScreen(call: call),
+          ),
+        );
+      }
+    });
+
     return Scaffold(
       extendBody: true,
       body: LiquidBackground(
