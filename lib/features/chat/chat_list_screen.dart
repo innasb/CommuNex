@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import 'package:communex/core/providers/auth_provider.dart';
+import 'package:communex/core/providers/user_provider.dart';
+import 'package:communex/core/widgets/user_avatar.dart';
+import 'package:communex/features/chat/create_chat_screen.dart';
+
+class ChatListScreen extends ConsumerWidget {
+  const ChatListScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentEmail = ref.watch(currentUserEmailProvider);
+    final currentUid = ref.watch(currentUserIdProvider) ?? '';
+
+    if (currentEmail == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Chats'),
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('conversations')
+            .where('participants', arrayContains: currentEmail)
+            .orderBy('lastTimestamp', descending: true)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Error: ${snapshot.error}'),
+            );
+          }
+
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final conversations = snapshot.data!.docs;
+
+          if (conversations.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.chat_bubble_outline,
+                      size: 64, color: Colors.grey[400]),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No conversations yet',
+                    style: TextStyle(
+                      fontSize: 18,
+                      color: Colors.grey[600],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tap + to start a new chat',
+                    style: TextStyle(color: Colors.grey[500]),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return ListView.builder(
+            itemCount: conversations.length,
+            itemBuilder: (context, index) {
+              final conversation = conversations[index];
+              final data = conversation.data() as Map<String, dynamic>;
+              final participants =
+                  List<String>.from(data['participants'] ?? []);
+              final otherUserEmail =
+                  participants.firstWhere((e) => e != currentEmail);
+              final lastMessage = (data['lastMessage'] ?? '') as String;
+              final lastTimestamp = data['lastTimestamp'] as Timestamp?;
+              final unreadCounts =
+                  Map<String, dynamic>.from(data['unreadCounts'] ?? {});
+              final unreadCount = (unreadCounts[currentEmail] ?? 0) as int;
+
+              return _ChatListItem(
+                conversationID: conversation.id,
+                currentUserID: currentUid,
+                currentUserEmail: currentEmail,
+                otherUserEmail: otherUserEmail,
+                lastMessage: lastMessage,
+                lastTimestamp: lastTimestamp,
+                unreadCount: unreadCount,
+              );
+            },
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const CreateChatScreen()),
+          );
+        },
+        child: const Icon(Icons.add_comment),
+      ),
+    );
+  }
+}
+
+class _ChatListItem extends ConsumerWidget {
+  final String conversationID;
+  final String currentUserID;
+  final String currentUserEmail;
+  final String otherUserEmail;
+  final String lastMessage;
+  final Timestamp? lastTimestamp;
+  final int unreadCount;
+
+  const _ChatListItem({
+    required this.conversationID,
+    required this.currentUserID,
+    required this.currentUserEmail,
+    required this.otherUserEmail,
+    required this.lastMessage,
+    required this.lastTimestamp,
+    required this.unreadCount,
+  });
+
+  String _formatTimestamp(Timestamp? timestamp) {
+    if (timestamp == null) return '';
+    final dateTime = timestamp.toDate();
+    final now = DateTime.now();
+    final diff = now.difference(dateTime);
+
+    if (diff.inDays == 0) {
+      return DateFormat('hh:mm a').format(dateTime);
+    } else if (diff.inDays == 1) {
+      return 'Yesterday';
+    } else if (diff.inDays < 7) {
+      return DateFormat('EEE').format(dateTime);
+    } else {
+      return DateFormat('MM/dd/yy').format(dateTime);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final otherUserAsync = ref.watch(userByEmailProvider(otherUserEmail));
+    final otherUser = otherUserAsync.value;
+    final displayName = otherUser?.displayName.isNotEmpty == true
+        ? otherUser!.displayName
+        : otherUserEmail.split('@')[0];
+
+    return ListTile(
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+      leading: UserAvatar(
+        displayName: displayName,
+        photoUrl: otherUser?.photoUrl,
+        isOnline: otherUser?.isOnline ?? false,
+      ),
+      title: Text(
+        displayName,
+        style: TextStyle(
+          fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        lastMessage.isNotEmpty ? lastMessage : 'No messages yet',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: unreadCount > 0
+              ? Theme.of(context).colorScheme.onSurface
+              : Colors.grey[600],
+          fontWeight: unreadCount > 0 ? FontWeight.w500 : FontWeight.normal,
+        ),
+      ),
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            _formatTimestamp(lastTimestamp),
+            style: TextStyle(
+              color: unreadCount > 0
+                  ? Theme.of(context).colorScheme.primary
+                  : Colors.grey[500],
+              fontSize: 12,
+            ),
+          ),
+          if (unreadCount > 0) ...[
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                unreadCount > 99 ? '99+' : '$unreadCount',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      onTap: () {
+        context.push(
+          '/chat/$conversationID',
+          extra: {
+            'currentUserEmail': currentUserEmail,
+            'otherUserEmail': otherUserEmail,
+            'currentUserID': currentUserID,
+            'currentUserName': '',
+          },
+        );
+      },
+    );
+  }
+}

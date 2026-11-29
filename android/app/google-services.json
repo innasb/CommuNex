@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "600130206710",
+    "project_id": "communex-1cfc5",
+    "storage_bucket": "communex-1cfc5.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:600130206710:android:aedd43ed427d9a897325d7",
+        "android_client_info": {
+          "package_name": "com.cummunex.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCb1R9PUpfPV_V6Kw9oFwlVJF27XRNU5rY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
